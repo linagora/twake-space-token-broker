@@ -129,6 +129,7 @@ Calendar, TMail and Tasks check the owner's access token themselves, so the `twa
 
 - Additional audiences: the audience each service accepts, separated by spaces, such as `tcalendar tmail twake-projects`. The values depend on the install. A service refuses a token that does not name its own.
 - Access token expiration: `900`, 15 minutes. LemonLDAP's default is 10 hours, and revoking a delegation does not cut short a token already handed out.
+- User attribute: the session attribute that holds the email, such as `mail`. It becomes the token's `sub`, which the contracts take as the owner's email. Tasks accepts such a token from backend 0.2.39.
 - Exported attributes: `email`, `uuid`, `org_id` and `workplaceFqdn`, each from the session attribute that holds it. Take `uuid` from the same one as the client of Tasks does, or Tasks sees the owner as another user.
 - Scope values content: for `email`, `email email_verified uuid org_id workplaceFqdn`. The broker asks for `openid email offline_access` only, so a claim listed under `profile` is never released. The list replaces LemonLDAP's default for the scope, which is why it repeats `email` and `email_verified`.
 
