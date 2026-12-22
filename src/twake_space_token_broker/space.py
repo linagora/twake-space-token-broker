@@ -120,6 +120,17 @@ class Space:
                 held.add(scope)
         return frozenset(held)
 
+    async def refuses(self, token: str) -> bool:
+        """Whether Space no longer knows the token.
+
+        Raises SpaceUnavailable as scopes_of does.
+        """
+        try:
+            await self._read(token, "/spaces")
+        except SpaceRefused:
+            return True
+        return False
+
     async def acts_for(self, token: str, user: str) -> bool:
         """Whether the token acts for the user in every space it reaches: whether they are a member
         of each, under their email whatever its case, with the role Space gives the token there.
@@ -234,6 +245,18 @@ class SpaceTokens:
         one."""
         pasted = await self._pasted(user)
         return None if pasted is None else KeptToken(pasted.scopes, pasted.pasted_at)
+
+    async def needed(self, user: str) -> bool:
+        """Whether the user's agent lacks a Space token that works. A token Space cannot check for
+        now counts as working."""
+        pasted = await self._pasted(user)
+        if pasted is None:
+            return True
+        try:
+            return await self._space.refuses(pasted.token)
+        except SpaceUnavailable as unavailable:
+            logger.warning("Twake Space did not check the token of %s: %s", user, unavailable)
+            return False
 
     async def remove(self, user: str) -> None:
         """Forgets the Space token the user pasted: their agent no longer acts in Twake Space."""

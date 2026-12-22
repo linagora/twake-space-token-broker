@@ -532,8 +532,9 @@ def router(
     async def end(
         user: str, owner: str | None, drive: DriveOutcome, *, app: str | None = None
     ) -> Response:
-        """Where every consent LemonLDAP granted ends, whether Drive was granted, absent, failed
-        or left as it was: on the Space step, when the broker reaches Twake Space.
+        """Where every consent LemonLDAP granted ends, whatever became of Drive: on the Space step
+        when the user's agent needs a token there or the owner came from their link for Space, on
+        the last page otherwise.
 
         The page bears the status of the Drive step. A consent for an app starts over from the
         owner's link for that app.
@@ -541,6 +542,8 @@ def router(
         status_code = WITHOUT_DRIVE[drive][1] if drive in WITHOUT_DRIVE else 200
         if space_tokens is None:
             return _last_page(user, owner, drive, status_code=status_code)
+        if app != SPACE_APP and not await space_tokens.needed(user):
+            return _last_page(user, owner, drive, status_code=status_code, space=SPACE_KEPT)
         state = secrets.token_urlsafe(32)
         response = _space_step(
             user,
