@@ -652,16 +652,36 @@ async def test_the_space_step_follows_a_drive_step_that_failed_with_its_status(
     assert 'href="/consent"' in pasted.text
 
 
-async def test_a_new_consent_keeps_the_space_token(
+@pytest.mark.parametrize(
+    "outage", [None, "unreachable", "error page"], ids=["answering", "unreachable", "failing"]
+)
+async def test_a_new_consent_keeps_the_space_token_without_the_space_step(
+    client: AsyncClient, lemonldap: FakeLemonLDAP, space: FakeSpace, outage: Outage | None
+) -> None:
+    token = space.create_token(*EVERY_SCOPE)
+    await paste(client, await consent(client, lemonldap, MMAUDET), token)
+    space.outage = outage
+
+    authorized = await consent(client, lemonldap, MMAUDET)
+
+    assert authorized.status_code == 200
+    assert "<title>Votre assistant est autorisé</title>" in authorized.text
+    assert "/consent/space" not in authorized.text
+    assert KEPT in text_of(authorized)
+    assert (await space_route(client, MMAUDET)).headers["x-twake-space-token"] == token
+
+
+async def test_a_new_consent_stops_on_the_space_step_when_twake_space_refuses_the_token(
     client: AsyncClient, lemonldap: FakeLemonLDAP, space: FakeSpace
 ) -> None:
     token = space.create_token(*EVERY_SCOPE)
     await paste(client, await consent(client, lemonldap, MMAUDET), token)
+    space.revoke(token)
 
-    skipped = await skip(client, await consent(client, lemonldap, MMAUDET))
+    step = await consent(client, lemonldap, MMAUDET)
 
-    assert KEPT in text_of(skipped)
-    assert (await space_route(client, MMAUDET)).headers["x-twake-space-token"] == token
+    assert 'action="/consent/space"' in step.text
+    assert "Remplacer le jeton" in step.text
 
 
 async def test_a_space_token_pasted_again_replaces_the_one_before(
@@ -670,7 +690,7 @@ async def test_a_space_token_pasted_again_replaces_the_one_before(
     await paste(client, await consent(client, lemonldap, MMAUDET), space.create_token(*EVERY_SCOPE))
     token = space.create_token("space:read", "feed:read")
 
-    await paste(client, await consent(client, lemonldap, MMAUDET), token)
+    await paste(client, await space_link(client, lemonldap, MMAUDET), token)
 
     assert (await space_route(client, MMAUDET)).headers["x-twake-space-token"] == token
 
