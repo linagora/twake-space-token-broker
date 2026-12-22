@@ -123,6 +123,20 @@ A row of `space_tokens` holds the user's email, which refers to their row of `de
 
 The key of the tokens and the key of the consent cookie are both derived from `ENCRYPTION_KEY` with HKDF. A token that no longer decrypts, after a change of that key, counts as expired, so the next consent replaces it. A Space token that no longer decrypts counts as missing, so the next one pasted replaces it.
 
+## LemonLDAP client
+
+Calendar, TMail and Tasks check the owner's access token themselves, so the `twake-space-agents` client needs these options in LemonLDAP's manager:
+
+- Additional audiences: the audience each service accepts, separated by spaces, such as `tcalendar tmail twake-projects`. The values depend on the install. A service refuses a token that does not name its own.
+- Access token expiration: `900`, 15 minutes. LemonLDAP's default is 10 hours, and revoking a delegation does not cut short a token already handed out.
+- User attribute: the session attribute that holds the email, such as `mail`. It becomes the token's `sub`, which the contracts take as the owner's email. Tasks accepts such a token from backend 0.2.39.
+- Exported attributes: `email`, `uuid`, `org_id` and `workplaceFqdn`, each from the session attribute that holds it. Take `uuid` from the same one as the client of Tasks does, or Tasks sees the owner as another user.
+- Scope values content: for `email`, `email email_verified uuid org_id workplaceFqdn`. The broker asks for `openid email offline_access` only, so a claim listed under `profile` is never released. The list replaces LemonLDAP's default for the scope, which is why it repeats `email` and `email_verified`.
+
+Tasks refuses an owner without a `uuid`, and treats one without an `org_id` as outside any organization. `workplaceFqdn` is for Drive.
+
+A change applies once the broker refreshes the owner's token, within `TOKEN_REUSE_SECONDS`, with no new consent. Turning Drive on is the exception: owners who already consented must consent again to add it.
+
 ## Run
 
 | Variable | Value |
@@ -149,7 +163,7 @@ PUBLIC_BASE_URL=https://agent-consent.dev.twake.lin-saas.com \
 
 The image `ghcr.io/linagora/twake-space-token-broker` listens on 8080 as user 10001 and answers the probes at `/healthz`. It logs no access lines, since the callback's query string holds the user's authorization code. It is published as `latest` from `main` and with the version from `v*` tags.
 
-To deploy it:
+To deploy it, with the [LemonLDAP client](#lemonldap-client) set up:
 
 - register `<PUBLIC_BASE_URL>/callback` as a redirect of the LemonLDAP client;
 - publish only `/consent`, `/callback` and `/consent/space` on the public host, and let only APISIX reach `/forward-auth` and `/delegation`;
